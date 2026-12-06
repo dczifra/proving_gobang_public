@@ -11,6 +11,8 @@
 std::vector<u_int8_t> degree(ACTION_SIZE, 0);
 std::vector<bool> dead(ACTION_SIZE, false);
 std::vector<bool> two_line(ACTION_SIZE, false);
+// For a field seen in a line with two empty fields: the other empty field of that line
+std::vector<int> two_line_other(ACTION_SIZE, -1);
 // ==============================================
 
 NodeType operator!(const NodeType &type)
@@ -324,6 +326,7 @@ std::array<float, ACTION_SIZE> Board::heuristic_mtx(const std::vector<Line_info>
 // ==============================================
 int Board::one_way(const std::vector<Line_info> &all_lines) const{
     two_line.assign(two_line.size(), false);
+    two_line_other.assign(two_line_other.size(), -1);
 
     for (auto& line : all_lines){
         bool is_free = !(line.line_board & black);
@@ -343,10 +346,22 @@ int Board::one_way(const std::vector<Line_info> &all_lines) const{
                 }
                 else if (emptynum == 2){
                     //else if(emptynum == 2 && node_type == OR){
-                    if (two_line[field])
+                    // A field in two lines with two empty fields each is a double threat
+                    // only if the two lines differ in their other empty field. If they
+                    // share it, playing here is one exchange (attacker here, defender on
+                    // the other field), and which of the two fields the attacker should
+                    // take is for the search to decide. A third line through this field
+                    // with a different other empty field makes it a double threat again:
+                    // every later line is compared with the first one seen.
+                    int other = -1; // the other empty field of this line
+                    for (int f : line.points)
+                        if (f != field && !(white & (1ULL << f))) other = f;
+                    if (two_line[field] && two_line_other[field] != other)
                         return field;
-                    else
+                    else if (!two_line[field]){
                         two_line[field] = true;
+                        two_line_other[field] = other;
+                    }
                 }
             }
         }
